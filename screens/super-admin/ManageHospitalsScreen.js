@@ -11,6 +11,7 @@ import {
   ScrollView,
   Image,
   Linking,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getAllAdmins, suspendAdmin, approveHospital, rejectHospital } from '../../api/superAdmin';
@@ -87,67 +88,106 @@ export default function ManageHospitalsScreen({ navigation }) {
   };
 
   const handleApprove = async (id, name) => {
-    Alert.alert('Approve Hospital', `Approve registration for ${name}?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Approve',
-        onPress: async () => {
-          try {
-            await approveHospital(id);
-            setHospitals((prev) =>
-              prev.map((h) => (h._id === id ? { ...h, verificationStatus: 'approved', isVerified: true, isActive: true } : h))
-            );
-            Alert.alert('Success', 'Hospital account approved.');
-          } catch (_) {
-            Alert.alert('Error', 'Could not approve hospital.');
-          }
-        },
-      },
-    ]);
+    const doApprove = async () => {
+      try {
+        await approveHospital(id);
+        setHospitals((prev) =>
+          prev.map((h) => (h._id === id ? { ...h, verificationStatus: 'approved', isVerified: true, isActive: true } : h))
+        );
+        if (Platform.OS === 'web') {
+          window.alert('Hospital account approved.');
+        } else {
+          Alert.alert('Success', 'Hospital account approved.');
+        }
+      } catch (_) {
+        if (Platform.OS === 'web') {
+          window.alert('Could not approve hospital.');
+        } else {
+          Alert.alert('Error', 'Could not approve hospital.');
+        }
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.confirm(`Approve registration for ${name}?`)) {
+        await doApprove();
+      }
+    } else {
+      Alert.alert('Approve Hospital', `Approve registration for ${name}?`, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Approve', onPress: doApprove },
+      ]);
+    }
   };
 
   const handleReject = async (id, name) => {
-    Alert.alert('Reject Hospital', `Reject registration for ${name}?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Reject',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await rejectHospital(id, 'Rejection by super admin console.');
-            setHospitals((prev) =>
-              prev.map((h) => (h._id === id ? { ...h, verificationStatus: 'rejected', isVerified: false } : h))
-            );
-            Alert.alert('Success', 'Hospital account rejected.');
-          } catch (_) {
-            Alert.alert('Error', 'Could not reject hospital.');
-          }
-        },
-      },
-    ]);
+    const doReject = async () => {
+      try {
+        await rejectHospital(id, 'Rejection by super admin console.');
+        setHospitals((prev) =>
+          prev.map((h) => (h._id === id ? { ...h, verificationStatus: 'rejected', isVerified: false } : h))
+        );
+        if (Platform.OS === 'web') {
+          window.alert('Hospital account rejected.');
+        } else {
+          Alert.alert('Success', 'Hospital account rejected.');
+        }
+      } catch (_) {
+        if (Platform.OS === 'web') {
+          window.alert('Could not reject hospital.');
+        } else {
+          Alert.alert('Error', 'Could not reject hospital.');
+        }
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.confirm(`Reject registration for ${name}?`)) {
+        await doReject();
+      }
+    } else {
+      Alert.alert('Reject Hospital', `Reject registration for ${name}?`, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Reject', style: 'destructive', onPress: doReject },
+      ]);
+    }
   };
 
   const handleToggleSuspend = (id, name, isActive) => {
     const isCurrentlySuspended = isActive === false;
     const action = isCurrentlySuspended ? 'Re-activate' : 'Suspend';
-    Alert.alert(`${action} Hospital`, `${action} account for ${name}?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: action,
-        style: isCurrentlySuspended ? 'default' : 'destructive',
-        onPress: async () => {
-          try {
-            await suspendAdmin(id);
-            setHospitals((prev) =>
-              prev.map((h) => (h._id === id ? { ...h, isActive: isCurrentlySuspended } : h))
-            );
-            Alert.alert('Status Updated', `Hospital status set to ${isCurrentlySuspended ? 'Active' : 'Suspended'}.`);
-          } catch (_) {
-            Alert.alert('Error', 'Could not update hospital status.');
-          }
-        },
-      },
-    ]);
+
+    const doToggle = async () => {
+      try {
+        await suspendAdmin(id);
+        setHospitals((prev) =>
+          prev.map((h) => (h._id === id ? { ...h, isActive: isCurrentlySuspended } : h))
+        );
+        const msg = `Hospital status set to ${isCurrentlySuspended ? 'Active' : 'Suspended'}.`;
+        if (Platform.OS === 'web') {
+          window.alert(msg);
+        } else {
+          Alert.alert('Status Updated', msg);
+        }
+      } catch (_) {
+        if (Platform.OS === 'web') {
+          window.alert('Could not update hospital status.');
+        } else {
+          Alert.alert('Error', 'Could not update hospital status.');
+        }
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.confirm(`${action} account for ${name}?`)) {
+        doToggle();
+      }
+    } else {
+      Alert.alert(`${action} Hospital`, `${action} account for ${name}?`, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: action, style: isCurrentlySuspended ? 'default' : 'destructive', onPress: doToggle },
+      ]);
+    }
   };
 
   const renderHospital = ({ item }) => {

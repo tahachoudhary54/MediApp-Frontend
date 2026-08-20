@@ -15,7 +15,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Platform } from 'react-native';
-import { getSuperAdminDashboard, getPendingDoctors, approveDoctor, rejectDoctor } from '../../api/superAdmin';
+import { getSuperAdminDashboard, getPendingDoctors, approveDoctor, rejectDoctor, getAllAdmins, approveHospital, rejectHospital } from '../../api/superAdmin';
 import useAuthStore from '../../store/authStore';
 import { colors, typography, spacing, radius, gradients, shadows } from '../../constants/theme';
 import Card from '../../components/ui/Card';
@@ -27,6 +27,7 @@ export default function SuperAdminHomeScreen({ navigation }) {
   const { user, logout } = useAuthStore();
   const [dashboard, setDashboard] = useState({});
   const [pendingDoctors, setPendingDoctors] = useState([]);
+  const [pendingHospitals, setPendingHospitals] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedDoctor, setSelectedDoctor] = useState(null);
 
@@ -65,9 +66,10 @@ export default function SuperAdminHomeScreen({ navigation }) {
   };
 
   const load = useCallback(async () => {
-    const [dashRes, doctorsRes] = await Promise.allSettled([
+    const [dashRes, doctorsRes, hospitalsRes] = await Promise.allSettled([
       getSuperAdminDashboard(),
       getPendingDoctors(),
+      getAllAdmins(),
     ]);
     if (dashRes.status === 'fulfilled') {
       const payload = dashRes.value;
@@ -77,6 +79,11 @@ export default function SuperAdminHomeScreen({ navigation }) {
       const val = doctorsRes.value;
       const list = Array.isArray(val) ? val : Array.isArray(val?.data) ? val.data : Array.isArray(val?.doctors) ? val.doctors : [];
       setPendingDoctors(list);
+    }
+    if (hospitalsRes.status === 'fulfilled') {
+      const val = hospitalsRes.value;
+      const list = Array.isArray(val) ? val : Array.isArray(val?.data) ? val.data : Array.isArray(val?.admins) ? val.admins : [];
+      setPendingHospitals(list.filter((h) => h.verificationStatus === 'pending'));
     }
   }, []);
 
@@ -140,6 +147,64 @@ export default function SuperAdminHomeScreen({ navigation }) {
       }
     } else {
       Alert.alert('Reject Doctor', `Reject Dr. ${name}?`, [
+        { text: 'Cancel' },
+        { text: 'Reject', style: 'destructive', onPress: doReject },
+      ]);
+    }
+  };
+
+  const handleApproveHospital = async (id, name) => {
+    const doApprove = async () => {
+      try {
+        await approveHospital(id);
+        setPendingHospitals((prev) => prev.filter((h) => h._id !== id));
+        if (Platform.OS === 'web') {
+          window.alert(`${name} is now approved.`);
+        }
+      } catch {
+        if (Platform.OS === 'web') {
+          window.alert('Could not approve hospital.');
+        } else {
+          Alert.alert('Error', 'Could not approve hospital.');
+        }
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.confirm(`Approve ${name}?`)) {
+        await doApprove();
+      }
+    } else {
+      Alert.alert('Approve Hospital', `Approve ${name}?`, [
+        { text: 'Cancel' },
+        { text: 'Approve', onPress: doApprove },
+      ]);
+    }
+  };
+
+  const handleRejectHospital = async (id, name) => {
+    const doReject = async () => {
+      try {
+        await rejectHospital(id, 'Application rejected by super admin.');
+        setPendingHospitals((prev) => prev.filter((h) => h._id !== id));
+        if (Platform.OS === 'web') {
+          window.alert(`${name} rejected.`);
+        }
+      } catch {
+        if (Platform.OS === 'web') {
+          window.alert('Could not reject hospital.');
+        } else {
+          Alert.alert('Error', 'Could not reject hospital.');
+        }
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.confirm(`Reject ${name}?`)) {
+        await doReject();
+      }
+    } else {
+      Alert.alert('Reject Hospital', `Reject ${name}?`, [
         { text: 'Cancel' },
         { text: 'Reject', style: 'destructive', onPress: doReject },
       ]);
@@ -264,6 +329,54 @@ export default function SuperAdminHomeScreen({ navigation }) {
                     <Text style={[styles.actionBtnText, styles.rejectText]}>Reject</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={[styles.actionBtn, styles.approveBtn]} onPress={() => handleApprove(doc._id, cleanDocName)}>
+                    <Ionicons name="checkmark-circle" size={16} color="#065F46" />
+                    <Text style={[styles.actionBtnText, styles.approveText]}>Approve</Text>
+                  </TouchableOpacity>
+                </View>
+              </Card>
+            );
+          })
+        )}
+      </View>
+
+      <View style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Pending Hospital Registrations</Text>
+          {pendingHospitals.length > 0 && (
+            <Badge label={String(pendingHospitals.length)} variant="warning" />
+          )}
+        </View>
+        {(!Array.isArray(pendingHospitals) || pendingHospitals.length === 0) ? (
+          <Card padding={24} style={styles.emptyCard}>
+            <Ionicons name="checkmark-circle" size={32} color={colors.success} />
+            <Text style={styles.emptyText}>All caught up! No pending registrations.</Text>
+          </Card>
+        ) : (
+          pendingHospitals.map((h) => {
+            const hospName = h.hospitalName || h.fullName || 'Hospital';
+            return (
+              <Card key={h._id} style={styles.doctorCard} padding={16}>
+                <TouchableOpacity style={styles.docRow} onPress={() => navigation.navigate('ManageHospitals')} activeOpacity={0.7}>
+                  <Avatar name={hospName} size="md" />
+                  <View style={styles.docInfo}>
+                    <Text style={styles.docName}>{hospName}</Text>
+                    <View style={styles.specContainer}>
+                      <Ionicons name="business" size={10} color={colors.primary} />
+                      <Text style={styles.docSpec}>{(h.hospitalContactNumber || 'NO CONTACT ON FILE').toUpperCase()}</Text>
+                    </View>
+                    <View style={styles.emailRow}>
+                      <Ionicons name="mail-outline" size={12} color={colors.textMuted} />
+                      <Text style={styles.docEmail}>{h.email}</Text>
+                    </View>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={colors.textMuted} style={{ alignSelf: 'center' }} />
+                </TouchableOpacity>
+                <View style={styles.docActions}>
+                  <TouchableOpacity style={[styles.actionBtn, styles.rejectBtn]} onPress={() => handleRejectHospital(h._id, hospName)}>
+                    <Ionicons name="close-circle" size={16} color="#991B1B" />
+                    <Text style={[styles.actionBtnText, styles.rejectText]}>Reject</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[styles.actionBtn, styles.approveBtn]} onPress={() => handleApproveHospital(h._id, hospName)}>
                     <Ionicons name="checkmark-circle" size={16} color="#065F46" />
                     <Text style={[styles.actionBtnText, styles.approveText]}>Approve</Text>
                   </TouchableOpacity>
